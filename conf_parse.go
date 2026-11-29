@@ -234,16 +234,6 @@ func confFromStr(conf string) (*lineSenderConfig, error) {
 				return nil, NewInvalidConfigStrError("invalid %s value, %q is not a valid int", k, v)
 			}
 			senderConf.autoFlushRows = parsedVal
-		case "auto_flush_interval":
-			if v == "off" {
-				senderConf.autoFlushInterval = 0
-				continue
-			}
-			parsedVal, err := strconv.Atoi(v)
-			if err != nil {
-				return nil, NewInvalidConfigStrError("invalid %s value, %q is not a valid int", k, v)
-			}
-			senderConf.autoFlushInterval = time.Duration(parsedVal) * time.Millisecond
 		case "auto_flush_bytes":
 			senderConf.autoFlushBytesSet = true
 			if v == "off" {
@@ -278,20 +268,26 @@ func confFromStr(conf string) (*lineSenderConfig, error) {
 			} else {
 				senderConf.fileNameLimit = parsedVal
 			}
-		case "request_timeout", "retry_timeout":
-			timeout, err := strconv.Atoi(v)
+		case "auto_flush_interval", "request_timeout", "retry_timeout":
+			if k == "auto_flush_interval" && v == "off" {
+				senderConf.autoFlushInterval = 0
+				continue
+			}
+			ms, err := strconv.Atoi(v)
 			if err != nil {
 				return nil, NewInvalidConfigStrError("invalid %s value, %q is not a valid int", k, v)
 			}
-			timeoutDur := time.Duration(timeout) * time.Millisecond
-
+			if int64(ms) < math.MinInt64/int64(time.Millisecond) || int64(ms) > math.MaxInt64/int64(time.Millisecond) {
+				return nil, NewInvalidConfigStrError("invalid %s value, %q milliseconds overflows time.Duration", k, v)
+			}
+			duration := time.Duration(ms) * time.Millisecond
 			switch k {
+			case "auto_flush_interval":
+				senderConf.autoFlushInterval = duration
 			case "request_timeout":
-				senderConf.requestTimeout = timeoutDur
+				senderConf.requestTimeout = duration
 			case "retry_timeout":
-				senderConf.retryTimeout = timeoutDur
-			default:
-				panic("add a case for " + k)
+				senderConf.retryTimeout = duration
 			}
 		case "connect_timeout":
 			// COMMON key: accepted on every schema so a shared
