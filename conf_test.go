@@ -28,6 +28,7 @@ import (
 	"context"
 	"fmt"
 	"io"
+	"math"
 	"testing"
 	"time"
 
@@ -1161,5 +1162,21 @@ func TestQwpOnlyOptionsRejectedOnHttpAndTcp(t *testing.T) {
 				assert.ErrorContains(t, err, tc.errMsg)
 			})
 		}
+	}
+}
+
+func TestConfigDurationMillisBounds(t *testing.T) {
+	for _, key := range []string{"auto_flush_interval", "request_timeout", "retry_timeout"} {
+		t.Run(key, func(t *testing.T) {
+			// Whole milliseconds that fit both the parser's int and a time.Duration.
+			limit := min(int64(math.MaxInt), int64(math.MaxInt64)/int64(time.Millisecond))
+			_, err := qdb.ConfFromStr(fmt.Sprintf("http::addr=localhost:9000;%s=%d;", key, limit))
+			assert.NoError(t, err)
+			lower := max(int64(math.MinInt), int64(math.MinInt64)/int64(time.Millisecond))
+			for _, value := range []int64{limit + 1, lower - 1, 9223372036854776} {
+				_, err := qdb.ConfFromStr(fmt.Sprintf("http::addr=localhost:9000;%s=%d;", key, value))
+				assert.ErrorContains(t, err, key)
+			}
+		})
 	}
 }
